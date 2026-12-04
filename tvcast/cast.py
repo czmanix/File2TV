@@ -11,6 +11,7 @@ import logging
 import time
 
 import pychromecast
+import pychromecast.error
 from pychromecast.controllers.media import MEDIA_PLAYER_STATE_BUFFERING, MEDIA_PLAYER_STATE_PAUSED, \
     MEDIA_PLAYER_STATE_PLAYING
 from pychromecast.discovery import CastBrowser, SimpleCastListener
@@ -125,13 +126,28 @@ class CastDevice:
                 if not cc.status or cc.status.app_id != DEFAULT_RECEIVER:
                     break
                 await asyncio.sleep(0.25)
+        await self._launch(cc)
         mc = cc.media_controller
         self._loaded = url
         await asyncio.to_thread(
-            mc.play_media, url, mime, title=title, stream_type="BUFFERED", current_time=start_at or None,
-            subtitles=subtitle_url, subtitles_lang=BCP47.get(subtitle_lang, subtitle_lang or "cs"),
-            subtitles_mime="text/vtt")
-        await asyncio.to_thread(mc.block_until_active, 20)
+            mc.quick_play, media_id=url, timeout=20, media_type=mime, title=title, stream_type="BUFFERED",
+            current_time=start_at or None, subtitles=subtitle_url,
+            subtitles_lang=BCP47.get(subtitle_lang, subtitle_lang or "cs"), subtitles_mime="text/vtt")
+
+    async def _launch(self, cc: pychromecast.Chromecast) -> None:
+        """Spustí přehrávač Googlu. Sony BRAVIA hned po jeho zavření odmítá nové spuštění
+        (LAUNCH_ERROR „SYSTEM_ERROR“), dokud se starý nedozavírá – pychromecast pak video
+        tiše zahodí a TV zůstane stát. Proto spouštíme sami a zkoušíme znovu."""
+        deadline = time.monotonic() + 15
+        while True:
+            try:
+                await asyncio.to_thread(cc.start_app, DEFAULT_RECEIVER, False, 10)
+                return
+            except pychromecast.error.PyChromecastError as e:
+                if time.monotonic() > deadline:
+                    raise
+                log.info("%s zatím přehrávač nespustil (%r), zkouším znovu", self.name, e)
+                await asyncio.sleep(1)
 
     async def play(self) -> None:
         await asyncio.to_thread((await self._media()).play)

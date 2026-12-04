@@ -67,6 +67,11 @@ Nvidia Shield Pro 2019 (Cast, Default Media Receiver):
   receiver app first so it starts in the foreground (+~5 s).
 - When the receiver restarts the device briefly drops out of mDNS → removal is delayed 30 s.
 
+Sony BRAVIA 4K AE3 (Cast, built-in Chromecast):
+- Right after `quit_app` it rejects the next `LAUNCH` with `LAUNCH_ERROR: SYSTEM_ERROR` (still closing the old
+  receiver); pychromecast then silently drops the queued `LOAD` and the TV stays idle → `CastDevice._launch`
+  starts the receiver itself and retries (up to 15 s), then sends the video with `quick_play`.
+
 Google Nest Hub (Cast): no HEVC, no AC3/E-AC3 decoding (silent) → audio to AAC stereo, HEVC → clear error.
 
 Kodi on Android (DLNA renderer on the Shield):
